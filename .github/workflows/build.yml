@@ -16,14 +16,15 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Build
-        run: dotnet build -c Release
+        run: dotnet build tally.slnx -c Release
 
       - name: Smoke test on a sample replay (Chapter 5 Season 5)
         run: |
           mkdir -p sample
           curl -sSL -o sample/c5s5.replay \
             https://raw.githubusercontent.com/Shiqan/FortniteReplayDecompressor/master/src/ConsoleReader/Replays/chapter5season5.replay
-          dotnet run -c Release --no-build -- show sample/c5s5.replay --paths > sample/c5s5.json
+          dotnet run --project src/Tally.Cli -c Release --no-build -- show sample/c5s5.replay --paths > sample/c5s5.json
+          dotnet run --project src/Tally.Cli -c Release --no-build -- odds 6000 --boost 1.5
           python3 - <<'PY'
           import json
           s = json.load(open("sample/c5s5.json"))
@@ -39,13 +40,17 @@ jobs:
           assert s["ChestsTotal"] > 0, "no chests detected"
           PY
 
-      - name: Publish Windows exe
-        run: dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      - name: Publish Windows exes
+        run: |
+          dotnet publish src/Tally.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+          dotnet publish src/Tally.Gui -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          rm -f publish/*.pdb
+          ls -la publish
 
       - uses: actions/upload-artifact@v4
         with:
           name: tally-win-x64
-          path: publish/Tally.ReplayReader.exe
+          path: publish/*.exe
           retention-days: 7
 
       - name: Release
@@ -53,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd publish && zip -q ../tally-win-x64.zip Tally.ReplayReader.exe && cd ..
+          cd publish && zip -q ../tally-win-x64.zip tally.exe TallyGui.exe && cd ..
           gh release create "$GITHUB_REF_NAME" tally-win-x64.zip --title "$GITHUB_REF_NAME" --generate-notes
 
 permissions:

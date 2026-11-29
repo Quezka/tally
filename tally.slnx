@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Tally.ReplayReader/Tally.ReplayReader.csproj" />
+  <Project Path="src/Tally.Cli/Tally.Cli.csproj" />
+  <Project Path="src/Tally.Gui/Tally.Gui.csproj" />
+</Solution>

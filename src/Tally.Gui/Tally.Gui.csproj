@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>TallyGui</AssemblyName>
+    <RootNamespace>Tally.Gui</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- winforms + invariant globalization = ok; keep same as core -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tally.ReplayReader\Tally.ReplayReader.csproj" />
+  </ItemGroup>
+
+</Project>

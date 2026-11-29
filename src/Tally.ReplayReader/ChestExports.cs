@@ -7,6 +7,7 @@ namespace Tally;
 // * class @ prefix -> this group: chest, rare chest, ammo box, cooler ...
 // lib own `Chest`/`AmmoBox` group = ParseMode.Debug => no register @ Minimal => prefix win
 // class name ? <- read archetype path @ channel, see ChestReader
+// quip: cooler + toilet = container too; user search toilet for token = valid strat ?
 [NetFieldExportGroupPrefix("/Game/Building/ActorBlueprints/Containers/", ParseMode.Minimal)]
 public class AnyContainer : INetFieldExportGroup
 {

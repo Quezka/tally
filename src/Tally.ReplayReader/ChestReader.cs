@@ -30,6 +30,7 @@ public record MatchSummary(
 
 public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked, int OwnerSearchStarts);
 
+// quip: reader count every chest user open; also every chest user walk past @ 2 hp
 public class ChestReader : FortniteReplayReader.ReplayReader
 {
     // window: pawn search flag set @ [t - Before, t + After] -> opener candidate
@@ -153,6 +154,7 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         _dFlagReads++;
 
         // first update + already searched => open before relevant -> no count
+    // quip: look @ open chest != open chest; user try anyway
         if (!st.Initialized)
         {
             st.Initialized = true;
