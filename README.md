@@ -9,8 +9,9 @@ Built on [FortniteReplayDecompressor](https://github.com/Shiqan/FortniteReplayDe
 ## Setup (Windows)
 
 1. In Fortnite: **Settings > Game > Replays > Record Replays: On** for Battle Royale.
-2. Install the .NET 10 SDK: `winget install Microsoft.DotNet.SDK.10`
-3. Build:
+2. Download `tally-win-x64.zip` from [Releases](https://github.com/Quezka/tally/releases) and unzip it. It's a single self-contained exe, so you don't need to install .NET.
+
+To build it yourself instead, install the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`) and run:
 
    ```
    dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
@@ -42,6 +43,7 @@ The ledger is stored at `%USERPROFILE%\.tally\ledger.json`. Override with `TALLY
 
 ## Known limits
 
+- CI tests it on a Chapter 5 Season 5 sample replay: 34 chests found, all attributed. It hasn't been checked against a replay from the current season yet.
 - Only chests near the recording player are in the replay, so teammates far away are undercounted.
 - The attribution window is a heuristic and hasn't been tuned against real matches yet. Check `unattributed`. If it's high, compare one match by hand with `show`.
 - If this season's chests use a class path outside `/Game/Building/ActorBlueprints/Containers/`, run `show <file> --paths` to find it and try `--wide`.
