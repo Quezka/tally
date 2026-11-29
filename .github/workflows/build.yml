@@ -1,0 +1,58 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build
+        run: dotnet build -c Release
+
+      - name: Smoke test on a sample replay (Chapter 5 Season 5)
+        run: |
+          mkdir -p sample
+          curl -sSL -o sample/c5s5.replay \
+            https://raw.githubusercontent.com/Shiqan/FortniteReplayDecompressor/master/src/ConsoleReader/Replays/chapter5season5.replay
+          dotnet run -c Release --no-build -- show sample/c5s5.replay --paths > sample/c5s5.json
+          python3 - <<'PY'
+          import json
+          s = json.load(open("sample/c5s5.json"))
+          print("owner:", s.get("Owner"), "team:", s.get("OwnerTeam"))
+          print("chests total:", s["ChestsTotal"], "owner:", s["ChestsOwner"], "team:", s["ChestsOwnerTeam"], "unattributed:", s["Unattributed"])
+          print("classes seen:", s["ClassSeen"])
+          print("per player:", s["PerPlayer"])
+          print("chest-like paths:", len(s.get("ChestLikePaths") or []))
+          for p in (s.get("ChestLikePaths") or [])[:40]:
+              print("  ", p)
+          assert s["ChestsTotal"] > 0, "no chests detected"
+          PY
+
+      - name: Publish Windows exe
+        run: dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tally-win-x64
+          path: publish/Tally.ReplayReader.exe
+          retention-days: 7
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publish && zip -q ../tally-win-x64.zip Tally.ReplayReader.exe && cd ..
+          gh release create "$GITHUB_REF_NAME" tally-win-x64.zip --title "$GITHUB_REF_NAME" --generate-notes
+
+permissions:
+  contents: write
