@@ -28,7 +28,7 @@ public record MatchSummary(
     Diagnostics Diag,
     List<string>? ChestLikePaths);
 
-public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked);
+public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked, int OwnerSearchStarts);
 
 public class ChestReader : FortniteReplayReader.ReplayReader
 {
@@ -224,6 +224,13 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             opens.Add(new ChestOpen(o.Time, o.Class, p?.Id, name, p?.TeamIndex, p != null && p == owner, o.How));
         }
 
+        // owner search flag ? replicate -> 0 => owner open misattributed risk
+        var ownerSearchStarts = owner?.Id is int oid
+            ? _searchStarts.Where(kv => _pawnToStateChannel.TryGetValue(kv.Key, out var sc2)
+                    && _stateChannelToPlayerId.TryGetValue(sc2, out var id2) && id2 == oid)
+                .Sum(kv => kv.Value.Count)
+            : 0;
+
         var perPlayer = opens.GroupBy(o => o.PlayerName ?? "unattributed").ToDictionary(g => g.Key, g => g.Count());
 
         List<string>? paths = null;
@@ -247,7 +254,7 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             perPlayer,
             new Dictionary<string, int>(_classSeen),
             opens,
-            new Diagnostics(_dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _searchStarts.Count),
+            new Diagnostics(_dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _searchStarts.Count, ownerSearchStarts),
             paths);
     }
 
