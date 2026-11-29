@@ -1,5 +1,7 @@
 using FortniteReplayReader.Models;
 using FortniteReplayReader.Models.NetFieldExports;
+using System.Diagnostics.CodeAnalysis;
+using Unreal.Core;
 using Unreal.Core.Contracts;
 using Unreal.Core.Models;
 using Unreal.Core.Models.Enums;
@@ -23,7 +25,10 @@ public record MatchSummary(
     Dictionary<string, int> PerPlayer,
     Dictionary<string, int> ClassSeen,
     List<ChestOpen> Opens,
+    Diagnostics Diag,
     List<string>? ChestLikePaths);
+
+public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked);
 
 public class ChestReader : FortniteReplayReader.ReplayReader
 {
@@ -39,6 +44,9 @@ public class ChestReader : FortniteReplayReader.ReplayReader
     private readonly Dictionary<uint, ContainerState> _containers = new(); // channel -> state
     private readonly List<RawOpen> _opens = new();
     private readonly Dictionary<string, int> _classSeen = new();
+    private readonly HashSet<string> _groupPaths = new();
+    private string? _currentGroupPath; // set @ ReceiveProperties -> read @ OnExportRead (same call stack)
+    private int _dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts;
 
     private record RawOpen(float Time, string Class, uint? PawnChannel, string How);
 
@@ -50,7 +58,7 @@ public class ChestReader : FortniteReplayReader.ReplayReader
     }
 
     public ChestReader(bool wide)
-        : base(null, ParseMode.Minimal, wide ? null : new HashSet<Type> { typeof(AnyContainerWide) })
+        : base(null!, ParseMode.Minimal, wide ? null : new HashSet<Type> { typeof(AnyContainerWide) })
     {
     }
 
@@ -66,6 +74,14 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         if (actor != null) _actorToChannel.Remove(actor.Value);
         // channel index reuse -> new actor => drop state
         _containers.Remove(channelIndex);
+    }
+
+    public override bool ReceiveProperties(FBitArchive archive, NetFieldExportGroup group, uint channelIndex, [NotNullWhen(true)] out INetFieldExportGroup? exportGroup, bool enablePropertyChecksum = true, bool netDeltaUpdate = false)
+    {
+        _currentGroupPath = group.PathName;
+        if (_groupPaths.Count < 5000) _groupPaths.Add(group.PathName);
+        try { return base.ReceiveProperties(archive, group, channelIndex, out exportGroup, enablePropertyChecksum, netDeltaUpdate); }
+        finally { _currentGroupPath = null; }
     }
 
     protected override void OnExportRead(uint channelIndex, INetFieldExportGroup? exportGroup)
@@ -96,14 +112,23 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             _lastSearchFlag[channelIndex] = (CurrentTimeSeconds, v);
             if (v)
             {
+                _dSearchStarts++;
                 if (!_searchStarts.TryGetValue(channelIndex, out var l)) _searchStarts[channelIndex] = l = new();
                 l.Add(CurrentTimeSeconds);
             }
         }
     }
 
+    private static string ShortName(string path)
+    {
+        var name = path[(path.LastIndexOf('/') + 1)..];
+        var dot = name.IndexOf('.');
+        return dot > 0 ? name[..dot] : name;
+    }
+
     private string ClassOf(uint channelIndex)
     {
+        if (_currentGroupPath != null) return ShortName(_currentGroupPath);
         var archetype = Channels[channelIndex]?.ArchetypeId;
         if (archetype != null && _netGuidCache.TryGetPathName(archetype.Value, out var path))
         {
@@ -123,13 +148,16 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             _classSeen[st.Class] = _classSeen.GetValueOrDefault(st.Class) + 1;
         }
 
+        _dUpdates++;
         if (c.bAlreadySearched is not bool searched) { st.Initialized = true; return; }
+        _dFlagReads++;
 
         // first update + already searched => open before relevant -> no count
         if (!st.Initialized)
         {
             st.Initialized = true;
             st.Searched = searched;
+            if (searched) _dFirstTrue++;
             if (searched && !AnyRecentSearch()) return;
             if (!searched) return;
         }
@@ -140,6 +168,7 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         }
 
         st.Searched = true;
+        _dFlips++;
         var (pawnCh, how) = PickOpener();
         _opens.Add(new RawOpen(CurrentTimeSeconds, st.Class, pawnCh, how));
     }
@@ -199,8 +228,8 @@ public class ChestReader : FortniteReplayReader.ReplayReader
 
         List<string>? paths = null;
         if (listPaths)
-            paths = _netGuidCache.NetGuidToPathName.Values
-                .Where(v => v.Contains("Chest", StringComparison.OrdinalIgnoreCase) || v.Contains("Treasure", StringComparison.OrdinalIgnoreCase))
+            paths = _groupPaths.Concat(_netGuidCache.NetGuidToPathName.Values)
+                .Where(v => v.Contains("Chest", StringComparison.OrdinalIgnoreCase) || v.Contains("Treasure", StringComparison.OrdinalIgnoreCase) || v.Contains("Container", StringComparison.OrdinalIgnoreCase))
                 .Distinct().OrderBy(v => v).ToList();
 
         return new MatchSummary(
@@ -218,6 +247,7 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             perPlayer,
             new Dictionary<string, int>(_classSeen),
             opens,
+            new Diagnostics(_dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _searchStarts.Count),
             paths);
     }
 

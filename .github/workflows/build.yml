@@ -31,6 +31,8 @@ jobs:
           print("chests total:", s["ChestsTotal"], "owner:", s["ChestsOwner"], "team:", s["ChestsOwnerTeam"], "unattributed:", s["Unattributed"])
           print("classes seen:", s["ClassSeen"])
           print("per player:", s["PerPlayer"])
+          print("diag:", s["Diag"])
+          print("first opens:", s["Opens"][:10])
           print("chest-like paths:", len(s.get("ChestLikePaths") or []))
           for p in (s.get("ChestLikePaths") or [])[:40]:
               print("  ", p)
