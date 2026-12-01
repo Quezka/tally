@@ -27,7 +27,7 @@ public sealed class MainForm : Form
         Font = new Font(SystemFonts.MessageBoxFont!.FontFamily, 11f, FontStyle.Italic), ForeColor = Accent,
     };
 
-    private readonly ListView _matchList = NewList(("Date", 140), ("You", 60), ("Team", 60), ("All", 60), ("Unattributed", 95), ("Length", 70), ("Verdict", 380));
+    private readonly ListView _matchList = NewList(("Date", 140), ("You", 60), ("Team", 60), ("All", 60), ("Unattributed", 95), ("Broken", 70), ("Length", 70), ("Verdict", 380));
     private readonly ListView _players = NewList(("Player", 220), ("Chests", 80));
     private readonly ListView _classes = NewList(("Chest type", 320), ("Opened", 80));
     private readonly TextBox _log = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font(FontFamily.GenericMonospace, 9f) };
@@ -238,7 +238,7 @@ public sealed class MainForm : Form
     private void RefreshStats()
     {
         var r = LedgerStore.Stats();
-        _myChests.Text = r.MyChests.ToString("N0");
+        _myChests.Text = r.MyChests.ToString("N0") + (r.MyBroken > 0 ? $" ({r.MyBroken:N0} broken)" : "");
         _teamChests.Text = r.TeamChests.ToString("N0");
         _matches.Text = r.Matches.ToString("N0");
         _chance.Text = LedgerStore.Pct(r.PMine);
@@ -258,6 +258,7 @@ public sealed class MainForm : Form
             item.SubItems.Add(m.ChestsOwnerTeam.ToString());
             item.SubItems.Add(m.ChestsTotal.ToString());
             item.SubItems.Add(m.Unattributed.ToString());
+            item.SubItems.Add(m.ChestsBrokenOwner.ToString());
             item.SubItems.Add(TimeSpan.FromMilliseconds(m.LengthMs).ToString(@"mm\:ss"));
             item.SubItems.Add(Quips.ForMatch(m));
             _matchList.Items.Add(item);

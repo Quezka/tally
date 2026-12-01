@@ -44,6 +44,7 @@ The ledger is stored at `%USERPROFILE%\.tally\ledger.json`, shared by the app an
 - The opener is the player whose pawn started a search (`bStartedInteractSearch`) within 4 seconds before the chest flipped. If nobody qualifies, or more than one player does, the chest is marked *unattributed*.
 - "You" is the replay owner, which the parser detects.
 - Your team is everyone with the same `TeamIndex` as you, who are presumably also wondering why you're opening every ammo box.
+- A chest counts as **broken** when its `bDestroyed` flag flips to true while it is in the replay. The replay doesn't record who broke it, so a break goes to whoever opened that chest in the 30 seconds before. A chest broken without being opened first is assumed to be yours, and counts toward your chests and your odds (a broken chest can drop the token). If other players smash chests near you, this overcounts.
 - Classes containing `Chest` count as chests; ammo boxes don't. Every container type that was seen is listed under `ClassSeen`.
 
 ## Known limits
@@ -52,6 +53,7 @@ The ledger is stored at `%USERPROFILE%\.tally\ledger.json`, shared by the app an
 - Only chests near the recording player are in the replay, so teammates far away are undercounted.
 - The attribution window is a heuristic. Check `unattributed`. If it's high, compare one match by hand with `show`.
 - If this season's chests use a class path outside `/Game/Building/ActorBlueprints/Containers/`, run `show <file> --paths` to find it and try `--wide`.
+- Broken-chest counting hasn't been tested on a real replay yet. If "broken" stays at 0 after you've smashed chests, the game probably doesn't send `bDestroyed` for chests, and `show <file>` will show `DestroyedFlags: 0` under `Diag`.
 - The quips are random and are not legal, financial, or emotional advice.
 
 ## Build it yourself
