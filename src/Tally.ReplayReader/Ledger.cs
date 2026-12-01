@@ -31,7 +31,8 @@ public record StatsResult(
     List<MatchSummary> MatchList,
     int MyBroken = 0,
     int AllBroken = 0,
-    int BrokenUnopened = 0);
+    int BrokenUnopened = 0,
+    int MyBrokenUnopened = 0);
 
 public enum ScanEvent { Parsing, Parsed, Failed }
 
@@ -131,7 +132,9 @@ public static class LedgerStore
             .ToList();
         var failed = ledger.Replays.Values.Count(e => e.Error != null);
 
-        var mine = ok.Sum(s => s.ChestsOwner);
+        // unopened break = own token roll <- friend token @ broken chest => count @ odds
+        var myBrokenUnopened = ok.Sum(s => s.ChestsBrokenOwnerUnopened);
+        var mine = ok.Sum(s => s.ChestsOwner) + myBrokenUnopened;
         var team = ok.Sum(s => s.ChestsOwnerTeam);
         var all = ok.Sum(s => s.ChestsTotal);
         var unattributed = ok.Sum(s => s.Unattributed);
@@ -141,7 +144,7 @@ public static class LedgerStore
         return new StatsResult(ok.Count, failed, mine, team, all, unattributed,
             PAtLeastOne(mine, BaseOdds), PAtLeastOne(team, BaseOdds), PAtLeastOne(mine + unattributed, BaseOdds),
             perPlayer, perClass, ok,
-            ok.Sum(s => s.ChestsBrokenOwner), ok.Sum(s => s.ChestsBroken), ok.Sum(s => s.BrokenUnopened));
+            ok.Sum(s => s.ChestsBrokenOwner), ok.Sum(s => s.ChestsBroken), ok.Sum(s => s.BrokenUnopened), myBrokenUnopened);
     }
 
     public static IEnumerable<Entry> Failed() => Load().Replays.Values.Where(e => e.Error != null);

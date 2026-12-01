@@ -10,7 +10,7 @@ namespace Tally;
 
 public record ChestOpen(float Time, string Class, int? PlayerId, string? PlayerName, int? Team, bool ByOwner, string How);
 
-// How: opener = same player open chest <= BreakAfterOpen s before | none = no candidate
+// How: opener = same player open chest <= BreakAfterOpen s before | assumed-owner = unopened break -> replay owner (no data who break) | none
 public record ChestBreak(float Time, string Class, bool WasOpened, int? PlayerId, string? PlayerName, int? Team, bool ByOwner, string How);
 
 public record MatchSummary(
@@ -34,7 +34,8 @@ public record MatchSummary(
     int ChestsBroken = 0,
     int ChestsBrokenOwner = 0,
     int BrokenUnopened = 0,
-    List<ChestBreak>? Breaks = null);
+    List<ChestBreak>? Breaks = null,
+    int ChestsBrokenOwnerUnopened = 0);
 
 public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked, int OwnerSearchStarts, int DestroyedFlags = 0, int BrokenSameUpdateAsSearched = 0);
 
@@ -281,7 +282,11 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         foreach (var b in _breaks.Where(b => IsChest(b.Class)))
         {
             var p = Player(b.PawnChannel);
-            breaks.Add(new ChestBreak(b.Time, b.Class, b.WasOpened, p?.Id, NameOf(p), p?.TeamIndex, p != null && p == owner, b.How));
+            var how = b.How;
+            // user strat = break w/o open (oscar 1 hit) => unopened break -> owner
+            // risk: other player break chest near owner -> overcount
+            if (p == null && !b.WasOpened && owner != null) { p = owner; how = "assumed-owner"; }
+            breaks.Add(new ChestBreak(b.Time, b.Class, b.WasOpened, p?.Id, NameOf(p), p?.TeamIndex, p != null && p == owner, how));
         }
 
         // owner search flag ? replicate -> 0 => owner open misattributed risk
@@ -319,7 +324,8 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             breaks.Count,
             breaks.Count(b => b.ByOwner),
             breaks.Count(b => !b.WasOpened),
-            breaks);
+            breaks,
+            breaks.Count(b => b.ByOwner && !b.WasOpened));
     }
 
     public static MatchSummary Parse(string file, bool wide = false, bool listPaths = false)

@@ -44,7 +44,7 @@ The ledger is stored at `%USERPROFILE%\.tally\ledger.json`, shared by the app an
 - The opener is the player whose pawn started a search (`bStartedInteractSearch`) within 4 seconds before the chest flipped. If nobody qualifies, or more than one player does, the chest is marked *unattributed*.
 - "You" is the replay owner, which the parser detects.
 - Your team is everyone with the same `TeamIndex` as you, who are presumably also wondering why you're opening every ammo box.
-- A chest counts as **broken** when its `bDestroyed` flag flips to true while it is in the replay. The replay doesn't record who broke it, so a break goes to whoever opened that chest in the 30 seconds before. A chest broken without being opened first is left unattributed and also counted under "broken without opening".
+- A chest counts as **broken** when its `bDestroyed` flag flips to true while it is in the replay. The replay doesn't record who broke it, so a break goes to whoever opened that chest in the 30 seconds before. A chest broken without being opened first is assumed to be yours, and counts toward your chests and your odds (a broken chest can drop the token). If other players smash chests near you, this overcounts.
 - Classes containing `Chest` count as chests; ammo boxes don't. Every container type that was seen is listed under `ClassSeen`.
 
 ## Known limits
