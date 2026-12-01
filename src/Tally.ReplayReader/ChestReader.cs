@@ -10,6 +10,9 @@ namespace Tally;
 
 public record ChestOpen(float Time, string Class, int? PlayerId, string? PlayerName, int? Team, bool ByOwner, string How);
 
+// How: opener = same player open chest <= BreakAfterOpen s before | none = no candidate
+public record ChestBreak(float Time, string Class, bool WasOpened, int? PlayerId, string? PlayerName, int? Team, bool ByOwner, string How);
+
 public record MatchSummary(
     string File,
     string? Guid,
@@ -26,9 +29,14 @@ public record MatchSummary(
     Dictionary<string, int> ClassSeen,
     List<ChestOpen> Opens,
     Diagnostics Diag,
-    List<string>? ChestLikePaths);
+    List<string>? ChestLikePaths,
+    // default val <- old ledger entry no have field
+    int ChestsBroken = 0,
+    int ChestsBrokenOwner = 0,
+    int BrokenUnopened = 0,
+    List<ChestBreak>? Breaks = null);
 
-public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked, int OwnerSearchStarts);
+public record Diagnostics(int ContainerUpdates, int SearchedFlagReads, int SearchedTrueOnFirstSight, int Flips, int PawnSearchStarts, int PawnsTracked, int OwnerSearchStarts, int DestroyedFlags = 0, int BrokenSameUpdateAsSearched = 0);
 
 // quip: reader count every chest user open; also every chest user walk past @ 2 hp
 public class ChestReader : FortniteReplayReader.ReplayReader
@@ -36,6 +44,8 @@ public class ChestReader : FortniteReplayReader.ReplayReader
     // window: pawn search flag set @ [t - Before, t + After] -> opener candidate
     private const float Before = 4f;
     private const float After = 0.75f;
+    // open then break => break credit -> opener if gap <= this
+    private const float BreakAfterOpen = 30f;
 
     private readonly Dictionary<uint, uint> _actorToChannel = new();
     private readonly Dictionary<uint, uint> _pawnToStateChannel = new(); // pawn ch -> player state ch
@@ -44,18 +54,23 @@ public class ChestReader : FortniteReplayReader.ReplayReader
     private readonly Dictionary<uint, List<float>> _searchStarts = new(); // pawn ch -> t flag -> true
     private readonly Dictionary<uint, ContainerState> _containers = new(); // channel -> state
     private readonly List<RawOpen> _opens = new();
+    private readonly List<RawBreak> _breaks = new();
     private readonly Dictionary<string, int> _classSeen = new();
     private readonly HashSet<string> _groupPaths = new();
     private string? _currentGroupPath; // set @ ReceiveProperties -> read @ OnExportRead (same call stack)
-    private int _dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts;
+    private int _dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _dDestroyed, _dBrokenSameUpdate;
 
     private record RawOpen(float Time, string Class, uint? PawnChannel, string How);
+    private record RawBreak(float Time, string Class, bool WasOpened, uint? PawnChannel, string How);
 
     private sealed class ContainerState
     {
         public string Class = "?";
         public bool Searched;
         public bool Initialized;
+        public bool Destroyed;
+        public float? OpenedAt;
+        public uint? OpenerPawn;
     }
 
     public ChestReader(bool wide)
@@ -150,29 +165,59 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         }
 
         _dUpdates++;
-        if (c.bAlreadySearched is not bool searched) { st.Initialized = true; return; }
-        _dFlagReads++;
-
-        // first update + already searched => open before relevant -> no count
-    // quip: look @ open chest != open chest; user try anyway
-        if (!st.Initialized)
+        var firstSight = !st.Initialized;
+        var destroyedNow = c.bDestroyed == true;
+        if (c.bAlreadySearched is bool searched)
         {
-            st.Initialized = true;
+            _dFlagReads++;
+            if (OnSearchedFlag(st, searched, firstSight) && destroyedNow) _dBrokenSameUpdate++;
+        }
+        st.Initialized = true;
+        if (destroyedNow && !st.Destroyed) OnDestroyed(st, firstSight);
+    }
+
+    // ret true <- open counted this update
+    private bool OnSearchedFlag(ContainerState st, bool searched, bool firstSight)
+    {
+        // first update + already searched => open before relevant -> no count
+        // quip: look @ open chest != open chest; user try anyway
+        if (firstSight)
+        {
             st.Searched = searched;
             if (searched) _dFirstTrue++;
-            if (searched && !AnyRecentSearch()) return;
-            if (!searched) return;
+            if (!searched || !AnyRecentSearch()) return false;
         }
         else if (!searched || st.Searched)
         {
             st.Searched = searched;
-            return;
+            return false;
         }
 
         st.Searched = true;
         _dFlips++;
         var (pawnCh, how) = PickOpener();
         _opens.Add(new RawOpen(CurrentTimeSeconds, st.Class, pawnCh, how));
+        st.OpenedAt = CurrentTimeSeconds;
+        st.OpenerPawn = pawnCh;
+        return true;
+    }
+
+    // replay no say who break chest => guess: opener if break soon after open; else none
+    // risk: user break chest w/o open -> unattributed; need test @ real replay
+    private void OnDestroyed(ContainerState st, bool firstSight)
+    {
+        st.Destroyed = true;
+        _dDestroyed++;
+        if (firstSight) return; // destroyed before relevant -> no count
+        var wasOpened = st.OpenedAt != null;
+        uint? pawn = null;
+        var how = "none";
+        if (st.OpenerPawn != null && CurrentTimeSeconds - st.OpenedAt!.Value <= BreakAfterOpen)
+        {
+            pawn = st.OpenerPawn;
+            how = "opener";
+        }
+        _breaks.Add(new RawBreak(CurrentTimeSeconds, st.Class, wasOpened, pawn, how));
     }
 
     private bool AnyRecentSearch() => PickOpener().PawnChannel != null;
@@ -215,15 +260,28 @@ public class ChestReader : FortniteReplayReader.ReplayReader
         var byId = players.Where(p => p.Id != null).GroupBy(p => p.Id!.Value).ToDictionary(g => g.Key, g => g.First());
         var owner = players.FirstOrDefault(p => p.IsReplayOwner);
 
+        PlayerData? Player(uint? pawnCh)
+        {
+            PlayerData? p = null;
+            if (pawnCh is uint pc && _pawnToStateChannel.TryGetValue(pc, out var sc)
+                && _stateChannelToPlayerId.TryGetValue(sc, out var pid))
+                byId.TryGetValue(pid, out p);
+            return p;
+        }
+        string? NameOf(PlayerData? p) => p == null ? null : p.IsBot ? "bot" : (p.PlayerName ?? p.PlayerId);
+
         var opens = new List<ChestOpen>();
         foreach (var o in _opens.Where(o => IsChest(o.Class)))
         {
-            PlayerData? p = null;
-            if (o.PawnChannel is uint pc && _pawnToStateChannel.TryGetValue(pc, out var sc)
-                && _stateChannelToPlayerId.TryGetValue(sc, out var pid))
-                byId.TryGetValue(pid, out p);
-            var name = p == null ? null : p.IsBot ? "bot" : (p.PlayerName ?? p.PlayerId);
-            opens.Add(new ChestOpen(o.Time, o.Class, p?.Id, name, p?.TeamIndex, p != null && p == owner, o.How));
+            var p = Player(o.PawnChannel);
+            opens.Add(new ChestOpen(o.Time, o.Class, p?.Id, NameOf(p), p?.TeamIndex, p != null && p == owner, o.How));
+        }
+
+        var breaks = new List<ChestBreak>();
+        foreach (var b in _breaks.Where(b => IsChest(b.Class)))
+        {
+            var p = Player(b.PawnChannel);
+            breaks.Add(new ChestBreak(b.Time, b.Class, b.WasOpened, p?.Id, NameOf(p), p?.TeamIndex, p != null && p == owner, b.How));
         }
 
         // owner search flag ? replicate -> 0 => owner open misattributed risk
@@ -256,8 +314,12 @@ public class ChestReader : FortniteReplayReader.ReplayReader
             perPlayer,
             new Dictionary<string, int>(_classSeen),
             opens,
-            new Diagnostics(_dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _searchStarts.Count, ownerSearchStarts),
-            paths);
+            new Diagnostics(_dUpdates, _dFlagReads, _dFirstTrue, _dFlips, _dSearchStarts, _searchStarts.Count, ownerSearchStarts, _dDestroyed, _dBrokenSameUpdate),
+            paths,
+            breaks.Count,
+            breaks.Count(b => b.ByOwner),
+            breaks.Count(b => !b.WasOpened),
+            breaks);
     }
 
     public static MatchSummary Parse(string file, bool wide = false, bool listPaths = false)

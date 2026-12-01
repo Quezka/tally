@@ -28,7 +28,10 @@ public record StatsResult(
     double PUpperBound,
     Dictionary<string, int> PerPlayer,
     Dictionary<string, int> PerClass,
-    List<MatchSummary> MatchList);
+    List<MatchSummary> MatchList,
+    int MyBroken = 0,
+    int AllBroken = 0,
+    int BrokenUnopened = 0);
 
 public enum ScanEvent { Parsing, Parsed, Failed }
 
@@ -137,7 +140,8 @@ public static class LedgerStore
 
         return new StatsResult(ok.Count, failed, mine, team, all, unattributed,
             PAtLeastOne(mine, BaseOdds), PAtLeastOne(team, BaseOdds), PAtLeastOne(mine + unattributed, BaseOdds),
-            perPlayer, perClass, ok);
+            perPlayer, perClass, ok,
+            ok.Sum(s => s.ChestsBrokenOwner), ok.Sum(s => s.ChestsBroken), ok.Sum(s => s.BrokenUnopened));
     }
 
     public static IEnumerable<Entry> Failed() => Load().Replays.Values.Where(e => e.Error != null);

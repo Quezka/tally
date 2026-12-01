@@ -21,7 +21,7 @@ void PrintScanEvent(ScanEvent e, string file, MatchSummary? s, string? err)
     {
         case ScanEvent.Parsing: Console.Write($"parsing {file} ... "); break;
         case ScanEvent.Parsed:
-            Console.WriteLine($"{s!.ChestsTotal} chests (you: {s.ChestsOwner}, unattributed: {s.Unattributed})");
+            Console.WriteLine($"{s!.ChestsTotal} chests (you: {s.ChestsOwner}, unattributed: {s.Unattributed}), broken: {s.ChestsBroken} (you: {s.ChestsBrokenOwner})");
             Console.WriteLine($"  > {Quips.ForMatch(s)}");
             break;
         case ScanEvent.Failed:
@@ -40,6 +40,7 @@ void PrintStats(string since, string? until, bool asJson)
         {
             since, until, matches = r.Matches, failedReplays = r.FailedReplays,
             myChests = r.MyChests, teamChests = r.TeamChests, allChests = r.AllChests, unattributed = r.Unattributed,
+            myBroken = r.MyBroken, allBroken = r.AllBroken, brokenUnopened = r.BrokenUnopened,
             pMine = r.PMine, pTeam = r.PTeam, perPlayer = r.PerPlayer, perClass = r.PerClass,
         }, LedgerStore.Json));
         return;
@@ -56,6 +57,7 @@ void PrintStats(string since, string? until, bool asJson)
     Console.WriteLine($"Your chests:            {r.MyChests}   ({(double)r.MyChests / r.Matches:0.0}/match)");
     Console.WriteLine($"Your team's chests:     {r.TeamChests}   (includes yours)");
     Console.WriteLine($"All chests in replays:  {r.AllChests}   (unattributed: {r.Unattributed})");
+    Console.WriteLine($"Chests you broke:       {r.MyBroken}   (all broken: {r.AllBroken}, broken without opening: {r.BrokenUnopened})");
     Console.WriteLine();
     Console.WriteLine($"Chance you'd have >=1 token by now (1 in {LedgerStore.BaseOdds:N0}):  {LedgerStore.Pct(r.PMine)}");
     Console.WriteLine($"Counting your team's chests:                          {LedgerStore.Pct(r.PTeam)}");
